@@ -1,3 +1,6 @@
+## v0.3.2 — dismissible notifications
+- UI toast with manual close, 5-second success and 10-second error timeout; new messages reset the timer. No alarm or firmware logic changes.
+
 ## v0.3.1 — alarm form fix
 - Normalize missing or invalid advanced alarm values to safe UI defaults before submission; keep server validation and scheduling checks.
 

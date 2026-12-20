@@ -1,4 +1,4 @@
-# sleepAlarmLamp v0.2.4
+# sleepAlarmLamp v0.3.2
 ESP-01 / ESP8266, PlatformIO, Arduino. Prototype; not hardware-tested or compiled in the delivery environment.
 
 ## Start
