@@ -11,7 +11,7 @@
 #include <lwip/ip_addr.h>
 #include "panel.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.2.3";
+constexpr char VERSION[]="0.3.0";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4608);
 bool fsReady=false, running=false;
@@ -19,7 +19,18 @@ uint32_t started=0;
 int active=-1;
 uint32_t retryAt=0;
 String apName;
-void light(int p){ analogWrite(PIN,1023-(constrain(p,0,100)*1023/100)); }
+constexpr bool DEFAULT_ACTIVE_HIGH=true;
+bool activeHigh(){return cfg["activeHigh"] | DEFAULT_ACTIVE_HIGH;}
+bool manualOn=false, alarmWasOn=false;
+int lastDuty=-1, lightPercent=0;
+void light(int p){
+  p=constrain(p,0,100); lightPercent=p;
+  int duty=p*1023/100; if(!activeHigh())duty=1023-duty;
+  if(duty==lastDuty)return;
+  if(duty==0||duty==1023){analogWrite(PIN,0);digitalWrite(PIN,duty?HIGH:LOW);}
+  else analogWrite(PIN,duty);
+  lastDuty=duty;
+}
 bool validTime(){return time(nullptr)>1700000000;}
 bool save(){if(!fsReady)return false; File f=LittleFS.open("/config.tmp","w"); if(!f)return false; size_t n=serializeJson(cfg,f); f.close(); if(!n)return false; return LittleFS.rename("/config.tmp","/config.json");}
 void reply(int code,const String &s){server.send(code,"application/json",s);}
@@ -62,13 +73,14 @@ void serviceNtp(){
   }
 }
 void connectWifi(){wasConnected=false;ntpPending=false;ntpRequested=true;WiFi.disconnect(false);WiFi.mode(WIFI_AP_STA);WiFi.softAP(apName.c_str(),"sleepalarm123");String ssid=cfg["ssid"].as<String>();if(ssid.length())WiFi.begin(ssid.c_str(),cfg["password"].as<const char*>());retryAt=millis();}
-void stop(){running=false;active=-1;light(0);}
-void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;timeval tv;gettimeofday(&tv,nullptr);d["epoch"]=(int64_t)tv.tv_sec;d["epochMs"]=(int64_t)tv.tv_sec*1000+tv.tv_usec/1000;d["valid"]=validTime();d["running"]=running;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["ntpIntervalMinutes"]=syncMinutes();d["lastNtpSync"]=lastNtpSync;d["ntpPending"]=ntpPending;d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["dnsMode"]=cfg["dnsMode"];d["dns1"]=cfg["dns1"];d["dns2"]=cfg["dns2"];d["activeDns1"]=WiFi.dnsIP(0).toString();d["activeDns2"]=WiFi.dnsIP(1).toString();d["alarms"]=cfg["alarms"];sendDoc(d);}
-void setup(){digitalWrite(PIN,HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["ntpIntervalMinutes"]=30;cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fsReady=LittleFS.begin();if(fsReady){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4608);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}if(!manualDns())cfg["dnsMode"]="auto";if(!validDns(cfg["dns1"].as<String>()))cfg["dns1"]="8.8.8.8";if(!validDns(cfg["dns2"].as<String>()))cfg["dns2"]="8.8.4.4";if(syncMinutes()<1||syncMinutes()>1440)cfg["ntpIntervalMinutes"]=30;else cfg["ntpIntervalMinutes"]=syncMinutes();settimeofday_cb([](bool from_sntp){if(from_sntp)ntpReceived=true;});apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
+void stop(){if(!running)return;running=false;active=-1;manualOn=alarmWasOn;light(manualOn?100:0);}
+void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;d["activeHigh"]=activeHigh();timeval tv;gettimeofday(&tv,nullptr);d["epoch"]=(int64_t)tv.tv_sec;d["epochMs"]=(int64_t)tv.tv_sec*1000+tv.tv_usec/1000;d["valid"]=validTime();d["running"]=running;d["manualOn"]=manualOn;d["lightPercent"]=lightPercent;d["alarmWasOn"]=alarmWasOn;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["ntpIntervalMinutes"]=syncMinutes();d["lastNtpSync"]=lastNtpSync;d["ntpPending"]=ntpPending;d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["dnsMode"]=cfg["dnsMode"];d["dns1"]=cfg["dns1"];d["dns2"]=cfg["dns2"];d["activeDns1"]=WiFi.dnsIP(0).toString();d["activeDns2"]=WiFi.dnsIP(1).toString();d["alarms"]=cfg["alarms"];sendDoc(d);}
+void setup(){Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["ntpIntervalMinutes"]=30;cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fsReady=LittleFS.begin();if(fsReady){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4608);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}if(!cfg["activeHigh"].is<bool>())cfg["activeHigh"]=DEFAULT_ACTIVE_HIGH;digitalWrite(PIN,activeHigh()?LOW:HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);if(!manualDns())cfg["dnsMode"]="auto";if(!validDns(cfg["dns1"].as<String>()))cfg["dns1"]="8.8.8.8";if(!validDns(cfg["dns2"].as<String>()))cfg["dns2"]="8.8.4.4";if(syncMinutes()<1||syncMinutes()>1440)cfg["ntpIntervalMinutes"]=30;else cfg["ntpIntervalMinutes"]=syncMinutes();settimeofday_cb([](bool from_sntp){if(from_sntp)ntpReceived=true;});apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
 server.on("/",HTTP_GET,[]{server.send_P(200,"text/html",PANEL);});
 server.on("/api/state",HTTP_GET,state);
 server.on("/api/time",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;int64_t t=d["epoch"]|0LL;if(t<1700000000LL||t>2147483647LL){error(400,"Epoch out of range");return;}timeval tv={(time_t)t,0};settimeofday(&tv,nullptr);reply(200,"{\"ok\":true}");});
 server.on("/api/settings",HTTP_POST,[]{DynamicJsonDocument d(512);if(!body(d))return;String host=d["ntp"]|"";int off=d["offsetMinutes"]|0;int sync=d["ntpIntervalMinutes"]|int(syncMinutes());if(sync<1||sync>1440||!host.length()||host.length()>100||off<-720||off>840){error(400,"Invalid settings");return;}cfg["ntp"]=host;cfg["offsetMinutes"]=off;cfg["ntpIntervalMinutes"]=sync;if(!save()){error(500,"Storage failed");return;}ntp();reply(200,"{\"ok\":true}");});
+server.on("/api/output",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;if(!d["activeHigh"].is<bool>()){error(400,"activeHigh must be boolean");return;}if(running){error(409,"Stop active alarm first");return;}bool old=activeHigh();cfg["activeHigh"]=d["activeHigh"].as<bool>();if(!save()){cfg["activeHigh"]=old;error(500,"Storage failed");return;}lastDuty=-1;light(manualOn?100:0);reply(200,"{\"ok\":true}");});
 server.on("/api/time/sync",HTTP_POST,[]{ntp();reply(202,"{\"ok\":true}");});
 server.on("/api/wifi",HTTP_POST,[]{
   DynamicJsonDocument d(768);if(!body(d))return;
@@ -80,6 +92,7 @@ server.on("/api/wifi",HTTP_POST,[]{
 });
 server.on("/api/alarms",HTTP_POST,[]{DynamicJsonDocument d(768);if(!body(d))return;if(!validTime()){error(409,"Set clock first");return;}JsonArray a=cfg["alarms"].as<JsonArray>();if(a.size()>=8){error(409,"Maximum 8 alarms");return;}int64_t at=d["at"]|0LL;int delaySec=d["delaySeconds"]|0;if(delaySec>0&&delaySec<=604800)at=(int64_t)time(nullptr)+delaySec;String mode=d["mode"]|"fade";int intensity=d["intensity"]|100,duration=d["duration"]|300,interval=d["intervalMs"]|1000,count=d["count"]|0;bool hold=d["hold"]|false;if(at<=time(nullptr)||at>2147483647LL||(mode!="fade"&&mode!="blink"&&mode!="steady")||intensity<1||intensity>100||duration<1||duration>86400||interval<500||interval>60000||count<0||count>10000){error(400,"Invalid alarm");return;}JsonObject o=a.createNestedObject();o["at"]=at;o["mode"]=mode;o["intensity"]=intensity;o["duration"]=duration;o["intervalMs"]=interval;o["count"]=count;o["hold"]=hold;o["done"]=false;if(!save()){a.remove(a.size()-1);error(500,"Storage failed");return;}reply(201,"{\"ok\":true}");});
 server.on("/api/alarms",HTTP_DELETE,[]{if(running){error(409,"Stop active alarm first");return;}String id=server.arg("index");if(!id.length()||id.length()>2||id.toInt()<0||String(id.toInt())!=id){error(400,"Invalid index");return;}JsonArray a=cfg["alarms"].as<JsonArray>();unsigned i=id.toInt();if(i>=a.size()){error(404,"Alarm not found");return;}a.remove(i);if(!save()){error(500,"Storage failed");return;}reply(200,"{\"ok\":true}");});
+server.on("/api/light",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;if(!d["on"].is<bool>()){error(400,"on must be boolean");return;}if(running){error(409,"Stop active alarm first");return;}manualOn=d["on"].as<bool>();light(manualOn?100:0);reply(200,"{\"ok\":true}");});
 server.on("/api/stop",HTTP_POST,[]{stop();reply(200,"{\"ok\":true}");});
 server.onNotFound([]{error(404,"Not found");});server.begin();}
-void loop(){server.handleClient();if(wifiRestart){wifiRestart=false;connectWifi();}serviceDns();serviceNtp();if(WiFi.status()!=WL_CONNECTED&&millis()-retryAt>60000){retryAt=millis();if(cfg["ssid"].as<String>().length())WiFi.reconnect();}JsonArray a=cfg["alarms"].as<JsonArray>();if(!running&&validTime()){for(unsigned i=0;i<a.size();i++){JsonObject o=a[i];if(!(o["done"]|false)&&time(nullptr)>=(int64_t)(o["at"]|0LL)){o["done"]=true;save();if(time(nullptr)-(int64_t)(o["at"]|0LL)>300)continue;active=i;running=true;started=millis();break;}}}if(running){JsonObject o=a[active];uint32_t elapsed=millis()-started,duration=(uint32_t)(o["duration"]|300)*1000UL,interval=o["intervalMs"]|1000;int intensity=o["intensity"]|100,count=o["count"]|0;bool hold=o["hold"]|false;String mode=o["mode"].as<String>();if((!hold&&elapsed>=duration)||(mode=="blink"&&count>0&&elapsed/interval>=(uint32_t)count*2)){stop();}else if(mode=="fade"){light((int)((uint64_t)intensity*min(elapsed,duration)/duration));}else if(mode=="blink"){light((elapsed/interval)%2?0:intensity);}else light(intensity);}delay(2);}
+void loop(){server.handleClient();if(wifiRestart){wifiRestart=false;connectWifi();}serviceDns();serviceNtp();if(WiFi.status()!=WL_CONNECTED&&millis()-retryAt>60000){retryAt=millis();if(cfg["ssid"].as<String>().length())WiFi.reconnect();}JsonArray a=cfg["alarms"].as<JsonArray>();if(!running&&validTime()){for(unsigned i=0;i<a.size();i++){JsonObject o=a[i];if(!(o["done"]|false)&&time(nullptr)>=(int64_t)(o["at"]|0LL)){o["done"]=true;save();if(time(nullptr)-(int64_t)(o["at"]|0LL)>300)continue;active=i;alarmWasOn=manualOn;running=true;started=millis();break;}}}if(running){JsonObject o=a[active];uint32_t elapsed=millis()-started,duration=(uint32_t)(o["duration"]|300)*1000UL,interval=o["intervalMs"]|1000;int intensity=o["intensity"]|100,count=o["count"]|0;bool hold=o["hold"]|false;String mode=alarmWasOn?String("blink"):o["mode"].as<String>();if(alarmWasOn)intensity=100;if((!hold&&elapsed>=duration)||(mode=="blink"&&count>0&&elapsed/interval>=(uint32_t)count*2)){stop();}else if(mode=="fade"){light((int)((uint64_t)intensity*min(elapsed,duration)/duration));}else if(mode=="blink"){light((elapsed/interval)%2?0:intensity);}else light(intensity);}delay(2);}

@@ -1,3 +1,15 @@
+
+## v0.3.0 — room light
+- Light and Alarms tabs, Settings gear. Manual light starts OFF after reboot (RAM only).
+- POST `/api/light` with `{"on":true}` or `{"on":false}`; returns 409 during an alarm. Stop the alarm first.
+- GET `/api/state` adds `manualOn`, `lightPercent`, `alarmWasOn`.
+- Alarm snapshots manual state; if ON, uses full-brightness blink with configured interval, duration/hold and count. Stop or automatic completion restores snapshot. Idle stop is a no-op.
+- Static output uses digital levels; intermediate PWM is updated only when duty changes. Hardware flicker not yet verified.
+
+## 0.2.4
+- Configurable output polarity, default Active HIGH; persisted in LittleFS.
+- Initialize output after loading configuration; GPIO2 boot limitation remains.
+
 ## 0.2.3
 - Add NTP presets and manual hostname/IP selection.
 - Add millisecond clock reference, monotonic browser clock, bounded polling and offline clock hiding.

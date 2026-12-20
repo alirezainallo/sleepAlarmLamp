@@ -1,4 +1,4 @@
-# REST API v0.2.3
+# REST API v0.2.4
 Base: http://192.168.4.1 or device LAN IP. JSON request bodies, Content-Type: application/json. No authentication in this prototype; trusted network only. All timestamps are UTC Unix seconds. Offset is display-only.
 
 | Method | Path | Body / behavior |
@@ -24,5 +24,17 @@ POST /api/settings accepts optional `ntpIntervalMinutes` (integer 1–1440, defa
 ### DNS settings (v0.2.2)
 `POST /api/wifi` accepts `dnsMode` (`auto` or `manual`), `dns1`, `dns2` (IPv4 addresses). Omitted fields retain saved values, including password. Example: `{"dnsMode":"manual","dns1":"8.8.8.8","dns2":"8.8.4.4"}`. Saving reconnects the station; DHCP still supplies IP and gateway. `GET /api/state` reports configured fields and `activeDns1`, `activeDns2`. Use automatic mode to restore DHCP DNS. Public DNS may be blocked by the network.
 
-### Clock display (v0.2.3)
+### Clock display (v0.2.4)
 `GET /api/state` adds `epochMs` (UTC Unix milliseconds); `epoch` remains compatible. UI polls every 5 seconds with a 3-second timeout, uses monotonic elapsed time and hides the clock on failed polling. NTP presets are UI-only; custom hostnames and IPs use the existing settings API. Server availability is not guaranteed.
+
+
+## Output polarity (v0.2.4)
+Default: Active HIGH. Existing configs without activeHigh use this default. GPIO2 remains HIGH during hardware boot; an active-high lamp may turn on before setup. Use hardware gating if this is unacceptable. Settings > Light output changes polarity and saves it in LittleFS. POST /api/output with {"activeHigh":true} (or false). GET /api/state includes activeHigh. Changes are rejected while an alarm is running.
+
+
+## v0.3.0 — room light
+- Light and Alarms tabs, Settings gear. Manual light starts OFF after reboot (RAM only).
+- POST `/api/light` with `{"on":true}` or `{"on":false}`; returns 409 during an alarm. Stop the alarm first.
+- GET `/api/state` adds `manualOn`, `lightPercent`, `alarmWasOn`.
+- Alarm snapshots manual state; if ON, uses full-brightness blink with configured interval, duration/hold and count. Stop or automatic completion restores snapshot. Idle stop is a no-op.
+- Static output uses digital levels; intermediate PWM is updated only when duty changes. Hardware flicker not yet verified.
