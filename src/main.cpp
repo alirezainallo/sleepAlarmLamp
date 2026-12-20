@@ -11,7 +11,7 @@
 #include <lwip/ip_addr.h>
 #include "panel.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.2.2";
+constexpr char VERSION[]="0.2.3";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4608);
 bool fsReady=false, running=false;
@@ -63,7 +63,7 @@ void serviceNtp(){
 }
 void connectWifi(){wasConnected=false;ntpPending=false;ntpRequested=true;WiFi.disconnect(false);WiFi.mode(WIFI_AP_STA);WiFi.softAP(apName.c_str(),"sleepalarm123");String ssid=cfg["ssid"].as<String>();if(ssid.length())WiFi.begin(ssid.c_str(),cfg["password"].as<const char*>());retryAt=millis();}
 void stop(){running=false;active=-1;light(0);}
-void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;d["epoch"]=(int64_t)time(nullptr);d["valid"]=validTime();d["running"]=running;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["ntpIntervalMinutes"]=syncMinutes();d["lastNtpSync"]=lastNtpSync;d["ntpPending"]=ntpPending;d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["dnsMode"]=cfg["dnsMode"];d["dns1"]=cfg["dns1"];d["dns2"]=cfg["dns2"];d["activeDns1"]=WiFi.dnsIP(0).toString();d["activeDns2"]=WiFi.dnsIP(1).toString();d["alarms"]=cfg["alarms"];sendDoc(d);}
+void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;timeval tv;gettimeofday(&tv,nullptr);d["epoch"]=(int64_t)tv.tv_sec;d["epochMs"]=(int64_t)tv.tv_sec*1000+tv.tv_usec/1000;d["valid"]=validTime();d["running"]=running;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["ntpIntervalMinutes"]=syncMinutes();d["lastNtpSync"]=lastNtpSync;d["ntpPending"]=ntpPending;d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["dnsMode"]=cfg["dnsMode"];d["dns1"]=cfg["dns1"];d["dns2"]=cfg["dns2"];d["activeDns1"]=WiFi.dnsIP(0).toString();d["activeDns2"]=WiFi.dnsIP(1).toString();d["alarms"]=cfg["alarms"];sendDoc(d);}
 void setup(){digitalWrite(PIN,HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["ntpIntervalMinutes"]=30;cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fsReady=LittleFS.begin();if(fsReady){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4608);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}if(!manualDns())cfg["dnsMode"]="auto";if(!validDns(cfg["dns1"].as<String>()))cfg["dns1"]="8.8.8.8";if(!validDns(cfg["dns2"].as<String>()))cfg["dns2"]="8.8.4.4";if(syncMinutes()<1||syncMinutes()>1440)cfg["ntpIntervalMinutes"]=30;else cfg["ntpIntervalMinutes"]=syncMinutes();settimeofday_cb([](bool from_sntp){if(from_sntp)ntpReceived=true;});apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
 server.on("/",HTTP_GET,[]{server.send_P(200,"text/html",PANEL);});
 server.on("/api/state",HTTP_GET,state);

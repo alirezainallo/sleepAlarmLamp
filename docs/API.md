@@ -1,4 +1,4 @@
-# REST API v0.2.2
+# REST API v0.2.3
 Base: http://192.168.4.1 or device LAN IP. JSON request bodies, Content-Type: application/json. No authentication in this prototype; trusted network only. All timestamps are UTC Unix seconds. Offset is display-only.
 
 | Method | Path | Body / behavior |
@@ -23,3 +23,6 @@ POST /api/settings accepts optional `ntpIntervalMinutes` (integer 1–1440, defa
 
 ### DNS settings (v0.2.2)
 `POST /api/wifi` accepts `dnsMode` (`auto` or `manual`), `dns1`, `dns2` (IPv4 addresses). Omitted fields retain saved values, including password. Example: `{"dnsMode":"manual","dns1":"8.8.8.8","dns2":"8.8.4.4"}`. Saving reconnects the station; DHCP still supplies IP and gateway. `GET /api/state` reports configured fields and `activeDns1`, `activeDns2`. Use automatic mode to restore DHCP DNS. Public DNS may be blocked by the network.
+
+### Clock display (v0.2.3)
+`GET /api/state` adds `epochMs` (UTC Unix milliseconds); `epoch` remains compatible. UI polls every 5 seconds with a 3-second timeout, uses monotonic elapsed time and hides the clock on failed polling. NTP presets are UI-only; custom hostnames and IPs use the existing settings API. Server availability is not guaranteed.

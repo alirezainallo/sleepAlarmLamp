@@ -1,3 +1,7 @@
+## 0.2.3
+- Add NTP presets and manual hostname/IP selection.
+- Add millisecond clock reference, monotonic browser clock, bounded polling and offline clock hiding.
+
 ## 0.2.2
 - Add automatic/manual DNS settings, live resolver addresses and persistent configuration.
 - Reapply manual DNS after DHCP and request NTP again.
