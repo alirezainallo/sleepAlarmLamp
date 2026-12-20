@@ -1,4 +1,4 @@
-# REST API v0.1.0
+# REST API v0.1.1
 Base: http://192.168.4.1 or device LAN IP. JSON request bodies, Content-Type: application/json. No authentication in this prototype; trusted network only. All timestamps are UTC Unix seconds. Offset is display-only.
 
 | Method | Path | Body / behavior |

@@ -8,17 +8,17 @@
 #include <sys/time.h>
 #include "panel.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.1.0";
+constexpr char VERSION[]="0.1.1";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4096);
-bool fs=false, running=false;
+bool fsReady=false, running=false;
 uint32_t started=0;
 int active=-1;
 uint32_t retryAt=0;
 String apName;
 void light(int p){ analogWrite(PIN,1023-(constrain(p,0,100)*1023/100)); }
 bool validTime(){return time(nullptr)>1700000000;}
-bool save(){if(!fs)return false; File f=LittleFS.open("/config.tmp","w"); if(!f)return false; size_t n=serializeJson(cfg,f); f.close(); if(!n)return false; return LittleFS.rename("/config.tmp","/config.json");}
+bool save(){if(!fsReady)return false; File f=LittleFS.open("/config.tmp","w"); if(!f)return false; size_t n=serializeJson(cfg,f); f.close(); if(!n)return false; return LittleFS.rename("/config.tmp","/config.json");}
 void reply(int code,const String &s){server.send(code,"application/json",s);}
 void error(int code,const char* msg){DynamicJsonDocument d(256);d["error"]=msg;String s;serializeJson(d,s);reply(code,s);}
 void sendDoc(JsonDocument &d){String s;serializeJson(d,s);reply(200,s);}
@@ -26,8 +26,8 @@ bool body(JsonDocument &d){if(deserializeJson(d,server.arg("plain"))||!d.is<Json
 void ntp(){configTime(0,0,cfg["ntp"].as<const char*>());}
 void connectWifi(){WiFi.mode(WIFI_AP_STA);WiFi.softAP(apName.c_str(),"sleepalarm123");String ssid=cfg["ssid"].as<String>();if(ssid.length())WiFi.begin(ssid.c_str(),cfg["password"].as<const char*>());retryAt=millis();}
 void stop(){running=false;active=-1;light(0);}
-void state(){DynamicJsonDocument d(4096);d["version"]=VERSION;d["epoch"]=(int64_t)time(nullptr);d["valid"]=validTime();d["running"]=running;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fs;d["ntp"]=cfg["ntp"];d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["alarms"]=cfg["alarms"];sendDoc(d);}
-void setup(){digitalWrite(PIN,HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fs=LittleFS.begin();if(fs){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4096);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
+void state(){DynamicJsonDocument d(4096);d["version"]=VERSION;d["epoch"]=(int64_t)time(nullptr);d["valid"]=validTime();d["running"]=running;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["alarms"]=cfg["alarms"];sendDoc(d);}
+void setup(){digitalWrite(PIN,HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fsReady=LittleFS.begin();if(fsReady){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4096);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
 server.on("/",HTTP_GET,[]{server.send_P(200,"text/html",PANEL);});
 server.on("/api/state",HTTP_GET,state);
 server.on("/api/time",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;int64_t t=d["epoch"]|0LL;if(t<1700000000LL||t>2147483647LL){error(400,"Epoch out of range");return;}timeval tv={(time_t)t,0};settimeofday(&tv,nullptr);reply(200,"{\"ok\":true}");});
