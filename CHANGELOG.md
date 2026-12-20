@@ -1,3 +1,6 @@
+## v0.3.1 — alarm form fix
+- Normalize missing or invalid advanced alarm values to safe UI defaults before submission; keep server validation and scheduling checks.
+
 
 ## v0.3.0 — room light
 - Light and Alarms tabs, Settings gear. Manual light starts OFF after reboot (RAM only).

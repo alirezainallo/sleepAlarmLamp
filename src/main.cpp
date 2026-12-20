@@ -11,7 +11,7 @@
 #include <lwip/ip_addr.h>
 #include "panel.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.3.0";
+constexpr char VERSION[]="0.3.1";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4608);
 bool fsReady=false, running=false;
