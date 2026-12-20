@@ -1,4 +1,4 @@
-# sleepAlarmLamp v0.2.1
+# sleepAlarmLamp v0.2.2
 ESP-01 / ESP8266, PlatformIO, Arduino. Prototype; not hardware-tested or compiled in the delivery environment.
 
 ## Start
@@ -11,7 +11,11 @@ ESP-01 / ESP8266, PlatformIO, Arduino. Prototype; not hardware-tested or compile
 Prototype on trusted isolated network only: no HTTP authentication/TLS, AP remains active with a shared default password, Wi-Fi credentials stored in flash. Do not expose to internet. One-shot alarms, max 8 including completed alarms; delete old entries. No automatic DST, RTC or offline clock retention across power loss. NTP/manual clock needed after reset. Alarms more than 5 minutes overdue are marked processed, not fired. Simultaneous alarms are serialized; a held alarm blocks others. Active alarm does not resume after reboot. Storage errors may leave in-memory changes. LittleFS must mount successfully; if it does not, initialize/format filesystem separately (erases stored data). No actual Git remote created.
 
 ## Git
-`git init`, `git add .`, `git commit -m "Initial alarm prototype"`, `git tag v0.2.1`.
+`git init`, `git add .`, `git commit -m "Initial alarm prototype"`, `git tag v0.2.2`.
 
 ### Automatic time synchronization
 On Wi-Fi connection/reconnection the firmware requests NTP without waiting. Advanced clock settings allow 1–1440 minute intervals (default 30). Failed requests retry every minute. Clock continues offline while powered; after power loss NTP or manual time is required. Existing alarm late grace period remains 5 minutes.
+
+
+### DNS settings (v0.2.2)
+`POST /api/wifi` accepts `dnsMode` (`auto` or `manual`), `dns1`, `dns2` (IPv4 addresses). Omitted fields retain saved values, including password. Example: `{"dnsMode":"manual","dns1":"8.8.8.8","dns2":"8.8.4.4"}`. Saving reconnects the station; DHCP still supplies IP and gateway. `GET /api/state` reports configured fields and `activeDns1`, `activeDns2`. Use automatic mode to restore DHCP DNS. Public DNS may be blocked by the network.

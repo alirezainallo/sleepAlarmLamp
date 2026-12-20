@@ -1,4 +1,4 @@
-# REST API v0.2.1
+# REST API v0.2.2
 Base: http://192.168.4.1 or device LAN IP. JSON request bodies, Content-Type: application/json. No authentication in this prototype; trusted network only. All timestamps are UTC Unix seconds. Offset is display-only.
 
 | Method | Path | Body / behavior |
@@ -19,3 +19,7 @@ Alternatively replace delaySeconds with `at` (future UTC epoch). Delay 1–60480
 
 ## NTP synchronization
 POST /api/settings accepts optional `ntpIntervalMinutes` (integer 1–1440, default 30; omitted retains existing value). POST /api/time/sync with {} queues a sync (202, not confirmation of success). GET /api/state adds `ntpIntervalMinutes`, `lastNtpSync` (UTC epoch, 0 until successful NTP since boot), `ntpPending`. Retry every 60 seconds while connected if no NTP callback. Manual clock changes do not count as NTP success.
+
+
+### DNS settings (v0.2.2)
+`POST /api/wifi` accepts `dnsMode` (`auto` or `manual`), `dns1`, `dns2` (IPv4 addresses). Omitted fields retain saved values, including password. Example: `{"dnsMode":"manual","dns1":"8.8.8.8","dns2":"8.8.4.4"}`. Saving reconnects the station; DHCP still supplies IP and gateway. `GET /api/state` reports configured fields and `activeDns1`, `activeDns2`. Use automatic mode to restore DHCP DNS. Public DNS may be blocked by the network.

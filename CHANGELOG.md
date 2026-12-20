@@ -1,3 +1,8 @@
+## 0.2.2
+- Add automatic/manual DNS settings, live resolver addresses and persistent configuration.
+- Reapply manual DNS after DHCP and request NTP again.
+- Preserve Wi-Fi password when editing DNS.
+
 # v0.2.1
 - Request asynchronous NTP on Wi-Fi connection/reconnection, retry after 60 seconds, and resync at configurable intervals.
 - Show last successful NTP sync and add manual sync request.
