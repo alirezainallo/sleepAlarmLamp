@@ -8,7 +8,7 @@
 #include <sys/time.h>
 #include "panel.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.1.1";
+constexpr char VERSION[]="0.2.0";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4096);
 bool fsReady=false, running=false;
