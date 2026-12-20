@@ -1,3 +1,7 @@
+# v0.2.1
+- Request asynchronous NTP on Wi-Fi connection/reconnection, retry after 60 seconds, and resync at configurable intervals.
+- Show last successful NTP sync and add manual sync request.
+
 # Changelog
 
 ## 0.2.0

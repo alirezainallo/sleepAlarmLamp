@@ -1,4 +1,4 @@
-# REST API v0.2.0
+# REST API v0.2.1
 Base: http://192.168.4.1 or device LAN IP. JSON request bodies, Content-Type: application/json. No authentication in this prototype; trusted network only. All timestamps are UTC Unix seconds. Offset is display-only.
 
 | Method | Path | Body / behavior |
@@ -16,3 +16,6 @@ Base: http://192.168.4.1 or device LAN IP. JSON request bodies, Content-Type: ap
 {"delaySeconds":18000,"mode":"fade","intensity":80,"duration":600,"intervalMs":1000,"count":0,"hold":true}
 ```
 Alternatively replace delaySeconds with `at` (future UTC epoch). Delay 1–604800 seconds. Modes fade, blink, steady. Intensity 1–100%, duration 1–86400 seconds, intervalMs 500–60000 per ON or OFF phase, count 0–10000 complete blink cycles. With hold true, fade reaches maximum and stays on, steady stays on, blink continues until stopped or count reached. With hold false, duration is total runtime (fade switches off at end). Blink stops at whichever limit comes first. Alarm starts at scheduled time, not before. Max 8 entries. Edit by delete and recreate. Responses: 200/201 success, 400 invalid input, 404 missing, 409 conflict, 500 storage error. Error body: {"error":"message"}.
+
+## NTP synchronization
+POST /api/settings accepts optional `ntpIntervalMinutes` (integer 1–1440, default 30; omitted retains existing value). POST /api/time/sync with {} queues a sync (202, not confirmation of success). GET /api/state adds `ntpIntervalMinutes`, `lastNtpSync` (UTC epoch, 0 until successful NTP since boot), `ntpPending`. Retry every 60 seconds while connected if no NTP callback. Manual clock changes do not count as NTP success.
