@@ -1,3 +1,7 @@
+## v0.4.2 — flash optimization
+
+Panel source is `web/panel.html`; build automatically generates `src/panel.h` using Python gzip. Raw 21,278 bytes, gzip 7,798 bytes (13,480 bytes saved before linker alignment). Browser decompresses; no filesystem upload needed. Flash layout and OTA key unchanged. Compare actual firmware.bin length with current device otaSpace (strictly smaller). If it still does not fit, serial installation may be necessary. Do not erase or repartition flash for this update. Build and OTA hardware tests pending.
+
 ## v0.4.1 - OTA header compilation fix
 
 Use variadic ESP8266WebServer collectHeaders.
@@ -5,7 +9,7 @@ Use variadic ESP8266WebServer collectHeaders.
 ## v0.4.0 — Web OTA
 Build with `pio run -e esp01`; upload `.pio/build/esp01/firmware.bin` in Settings > Firmware update. The update key is in `src/ota_secret.h`; keep it private and retain it across builds. HTTP is not encrypted: use a trusted isolated network only, never expose to internet. Stop alarms before updating; scheduling pauses during upload, manual output remains until reboot and starts OFF afterward. Firmware-only update preserves LittleFS if flash layout remains identical. No rollback guarantee. Check displayed flash size and OTA limit before installation; 1 MB flash may not fit two firmware images. Test serial installation and a complete OTA update before mounting permanently. Keep physical recovery access. POST `/api/ota` accepts one multipart firmware file with `X-OTA-Key` and `X-OTA-Size` (exact file bytes). GET `/api/state` adds `otaSpace` and `flashBytes`. Do not upload filesystem images. Build and hardware tests pending.
 
-# sleepAlarmLamp v0.4.1
+# sleepAlarmLamp v0.4.2
 ESP-01 / ESP8266, PlatformIO, Arduino. Prototype; not hardware-tested or compiled in the delivery environment.
 
 ## Start

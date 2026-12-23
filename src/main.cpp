@@ -13,7 +13,7 @@
 #include <Updater.h>
 #include "ota_secret.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.4.1";
+constexpr char VERSION[]="0.4.2";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4608);
 bool fsReady=false, running=false;
@@ -117,7 +117,7 @@ void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;d["otaSpace"]=otaS
 void setup(){Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["ntpIntervalMinutes"]=30;cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fsReady=LittleFS.begin();if(fsReady){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4608);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}if(!cfg["activeHigh"].is<bool>())cfg["activeHigh"]=DEFAULT_ACTIVE_HIGH;digitalWrite(PIN,activeHigh()?LOW:HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);if(!manualDns())cfg["dnsMode"]="auto";if(!validDns(cfg["dns1"].as<String>()))cfg["dns1"]="8.8.8.8";if(!validDns(cfg["dns2"].as<String>()))cfg["dns2"]="8.8.4.4";if(syncMinutes()<1||syncMinutes()>1440)cfg["ntpIntervalMinutes"]=30;else cfg["ntpIntervalMinutes"]=syncMinutes();settimeofday_cb([](bool from_sntp){if(from_sntp)ntpReceived=true;});apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
 server.collectHeaders("X-OTA-Key", "X-OTA-Size");
 server.on("/api/ota",HTTP_POST,otaFinish,otaUpload);
-server.on("/",HTTP_GET,[]{server.send_P(200,"text/html",PANEL);});
+server.on("/",HTTP_GET,[]{server.sendHeader("Content-Encoding","gzip");server.sendHeader("Cache-Control","no-store");server.send_P(200,PSTR("text/html; charset=utf-8"),reinterpret_cast<PGM_P>(PANEL_GZIP),sizeof(PANEL_GZIP));});
 server.on("/api/state",HTTP_GET,state);
 server.on("/api/time",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;int64_t t=d["epoch"]|0LL;if(t<1700000000LL||t>2147483647LL){error(400,"Epoch out of range");return;}timeval tv={(time_t)t,0};settimeofday(&tv,nullptr);reply(200,"{\"ok\":true}");});
 server.on("/api/settings",HTTP_POST,[]{DynamicJsonDocument d(512);if(!body(d))return;String host=d["ntp"]|"";int off=d["offsetMinutes"]|0;int sync=d["ntpIntervalMinutes"]|int(syncMinutes());if(sync<1||sync>1440||!host.length()||host.length()>100||off<-720||off>840){error(400,"Invalid settings");return;}cfg["ntp"]=host;cfg["offsetMinutes"]=off;cfg["ntpIntervalMinutes"]=sync;if(!save()){error(500,"Storage failed");return;}ntp();reply(200,"{\"ok\":true}");});

@@ -1,3 +1,9 @@
+## v0.4.2 — compressed web panel
+
+- Store gzip UI in PROGMEM; serve with Content-Encoding and explicit binary length.
+- Automatically regenerate panel at build; keep editable HTML source.
+- Preserve flash layout, OTA limits, key and existing features.
+
 ## v0.4.1 - OTA header compilation fix
 
 - Pass OTA header names directly to collectHeaders for ESP8266WebServer compatibility.
