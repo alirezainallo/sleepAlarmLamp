@@ -1,3 +1,6 @@
+## v0.4.0 — Web OTA
+Build with `pio run -e esp01`; upload `.pio/build/esp01/firmware.bin` in Settings > Firmware update. The update key is in `src/ota_secret.h`; keep it private and retain it across builds. HTTP is not encrypted: use a trusted isolated network only, never expose to internet. Stop alarms before updating; scheduling pauses during upload, manual output remains until reboot and starts OFF afterward. Firmware-only update preserves LittleFS if flash layout remains identical. No rollback guarantee. Check displayed flash size and OTA limit before installation; 1 MB flash may not fit two firmware images. Test serial installation and a complete OTA update before mounting permanently. Keep physical recovery access. POST `/api/ota` accepts one multipart firmware file with `X-OTA-Key` and `X-OTA-Size` (exact file bytes). GET `/api/state` adds `otaSpace` and `flashBytes`. Do not upload filesystem images. Build and hardware tests pending.
+
 ## v0.3.2 — dismissible notifications
 - UI toast with manual close, 5-second success and 10-second error timeout; new messages reset the timer. No alarm or firmware logic changes.
 

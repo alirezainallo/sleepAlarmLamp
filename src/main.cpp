@@ -10,8 +10,10 @@
 #include <lwip/dns.h>
 #include <lwip/ip_addr.h>
 #include "panel.h"
+#include <Updater.h>
+#include "ota_secret.h"
 constexpr uint8_t PIN=2;
-constexpr char VERSION[]="0.3.2";
+constexpr char VERSION[]="0.4.0";
 ESP8266WebServer server(80);
 DynamicJsonDocument cfg(4608);
 bool fsReady=false, running=false;
@@ -74,8 +76,47 @@ void serviceNtp(){
 }
 void connectWifi(){wasConnected=false;ntpPending=false;ntpRequested=true;WiFi.disconnect(false);WiFi.mode(WIFI_AP_STA);WiFi.softAP(apName.c_str(),"sleepalarm123");String ssid=cfg["ssid"].as<String>();if(ssid.length())WiFi.begin(ssid.c_str(),cfg["password"].as<const char*>());retryAt=millis();}
 void stop(){if(!running)return;running=false;active=-1;manualOn=alarmWasOn;light(manualOn?100:0);}
-void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;d["activeHigh"]=activeHigh();timeval tv;gettimeofday(&tv,nullptr);d["epoch"]=(int64_t)tv.tv_sec;d["epochMs"]=(int64_t)tv.tv_sec*1000+tv.tv_usec/1000;d["valid"]=validTime();d["running"]=running;d["manualOn"]=manualOn;d["lightPercent"]=lightPercent;d["alarmWasOn"]=alarmWasOn;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["ntpIntervalMinutes"]=syncMinutes();d["lastNtpSync"]=lastNtpSync;d["ntpPending"]=ntpPending;d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["dnsMode"]=cfg["dnsMode"];d["dns1"]=cfg["dns1"];d["dns2"]=cfg["dns2"];d["activeDns1"]=WiFi.dnsIP(0).toString();d["activeDns2"]=WiFi.dnsIP(1).toString();d["alarms"]=cfg["alarms"];sendDoc(d);}
+
+// Firmware only: never write the LittleFS partition.
+static bool otaWriting=false, otaReady=false, otaReboot=false;
+static size_t otaExpected=0, otaWritten=0;
+static uint32_t otaRebootAt=0;
+static String otaError;
+uint32_t otaSpace(){uint32_t n=ESP.getFreeSketchSpace();return n>4096 ? (n-4096)&0xFFFFF000UL : 0;}
+bool otaAuthorized(){return server.header("X-OTA-Key")==OTA_KEY;}
+void otaCancel(){if(otaWriting){Update.end(false);otaWriting=false;}otaReady=false;}
+void otaUpload(){
+  HTTPUpload& u=server.upload();
+  if(u.status==UPLOAD_FILE_START){
+    otaCancel();otaError="";otaWritten=0;
+    if(!otaAuthorized()){otaError="Invalid update key";return;}
+    if(running||otaReboot){otaError="Stop alarm before updating";return;}
+    String size=server.header("X-OTA-Size");otaExpected=size.toInt();
+    if(String(otaExpected)!=size||otaExpected<1024||otaExpected>=otaSpace()){otaError="Firmware does not fit OTA space";return;}
+    if(!u.filename.endsWith(".bin")){otaError="Select firmware.bin";return;}
+    // Reserve available space, but commit only after exact upload length is verified.
+    if(!Update.begin(otaSpace(),U_FLASH)){otaError="Cannot start updater";return;}
+    otaWriting=true;
+  }else if(u.status==UPLOAD_FILE_WRITE && otaWriting){
+    if(otaWritten+u.currentSize>otaExpected||Update.write(u.buf,u.currentSize)!=u.currentSize){otaError="Flash write or size error";otaCancel();return;}
+    otaWritten+=u.currentSize;
+  }else if(u.status==UPLOAD_FILE_END && otaWriting){
+    if(otaWritten!=otaExpected){otaError="Incomplete firmware";otaCancel();return;}
+    otaReady=true;
+  }else if(u.status==UPLOAD_FILE_ABORTED){otaError="Upload aborted";otaCancel();}
+}
+void otaFinish(){
+  if(!otaAuthorized()){otaCancel();error(403,"Invalid update key");return;}
+  if(!otaWriting||!otaReady||otaError.length()){otaCancel();error(400,otaError.length()?otaError.c_str():"No complete firmware");return;}
+  bool ok=Update.end(true);otaWriting=false;otaReady=false;
+  if(!ok){error(500,"Firmware verification failed");return;}
+  otaReboot=true;otaRebootAt=millis();reply(200,"{\"ok\":true}");
+}
+
+void state(){DynamicJsonDocument d(4608);d["version"]=VERSION;d["otaSpace"]=otaSpace();d["flashBytes"]=ESP.getFlashChipRealSize();d["activeHigh"]=activeHigh();timeval tv;gettimeofday(&tv,nullptr);d["epoch"]=(int64_t)tv.tv_sec;d["epochMs"]=(int64_t)tv.tv_sec*1000+tv.tv_usec/1000;d["valid"]=validTime();d["running"]=running;d["manualOn"]=manualOn;d["lightPercent"]=lightPercent;d["alarmWasOn"]=alarmWasOn;d["active"]=active;d["ip"]=WiFi.localIP().toString();d["apIp"]=WiFi.softAPIP().toString();d["connected"]=WiFi.status()==WL_CONNECTED;d["storage"]=fsReady;d["ntp"]=cfg["ntp"];d["ntpIntervalMinutes"]=syncMinutes();d["lastNtpSync"]=lastNtpSync;d["ntpPending"]=ntpPending;d["offsetMinutes"]=cfg["offsetMinutes"];d["ssid"]=cfg["ssid"];d["dnsMode"]=cfg["dnsMode"];d["dns1"]=cfg["dns1"];d["dns2"]=cfg["dns2"];d["activeDns1"]=WiFi.dnsIP(0).toString();d["activeDns2"]=WiFi.dnsIP(1).toString();d["alarms"]=cfg["alarms"];sendDoc(d);}
 void setup(){Serial.begin(115200);cfg["ntp"]="pool.ntp.org";cfg["ntpIntervalMinutes"]=30;cfg["offsetMinutes"]=0;cfg["ssid"]="";cfg["password"]="";cfg.createNestedArray("alarms");fsReady=LittleFS.begin();if(fsReady){File f=LittleFS.open("/config.json","r");if(f){DynamicJsonDocument loaded(4608);if(!deserializeJson(loaded,f)&&loaded["alarms"].is<JsonArray>())cfg.set(loaded);f.close();}}if(!cfg["activeHigh"].is<bool>())cfg["activeHigh"]=DEFAULT_ACTIVE_HIGH;digitalWrite(PIN,activeHigh()?LOW:HIGH);pinMode(PIN,OUTPUT);analogWriteRange(1023);analogWriteFreq(500);light(0);if(!manualDns())cfg["dnsMode"]="auto";if(!validDns(cfg["dns1"].as<String>()))cfg["dns1"]="8.8.8.8";if(!validDns(cfg["dns2"].as<String>()))cfg["dns2"]="8.8.4.4";if(syncMinutes()<1||syncMinutes()>1440)cfg["ntpIntervalMinutes"]=30;else cfg["ntpIntervalMinutes"]=syncMinutes();settimeofday_cb([](bool from_sntp){if(from_sntp)ntpReceived=true;});apName="sleepAlarm-"+String(ESP.getChipId(),HEX);WiFi.persistent(false);connectWifi();ntp();
+const char* otaHeaders[]={"X-OTA-Key","X-OTA-Size"};server.collectHeaders(otaHeaders,2);
+server.on("/api/ota",HTTP_POST,otaFinish,otaUpload);
 server.on("/",HTTP_GET,[]{server.send_P(200,"text/html",PANEL);});
 server.on("/api/state",HTTP_GET,state);
 server.on("/api/time",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;int64_t t=d["epoch"]|0LL;if(t<1700000000LL||t>2147483647LL){error(400,"Epoch out of range");return;}timeval tv={(time_t)t,0};settimeofday(&tv,nullptr);reply(200,"{\"ok\":true}");});
@@ -95,4 +136,4 @@ server.on("/api/alarms",HTTP_DELETE,[]{if(running){error(409,"Stop active alarm 
 server.on("/api/light",HTTP_POST,[]{DynamicJsonDocument d(256);if(!body(d))return;if(!d["on"].is<bool>()){error(400,"on must be boolean");return;}if(running){error(409,"Stop active alarm first");return;}manualOn=d["on"].as<bool>();light(manualOn?100:0);reply(200,"{\"ok\":true}");});
 server.on("/api/stop",HTTP_POST,[]{stop();reply(200,"{\"ok\":true}");});
 server.onNotFound([]{error(404,"Not found");});server.begin();}
-void loop(){server.handleClient();if(wifiRestart){wifiRestart=false;connectWifi();}serviceDns();serviceNtp();if(WiFi.status()!=WL_CONNECTED&&millis()-retryAt>60000){retryAt=millis();if(cfg["ssid"].as<String>().length())WiFi.reconnect();}JsonArray a=cfg["alarms"].as<JsonArray>();if(!running&&validTime()){for(unsigned i=0;i<a.size();i++){JsonObject o=a[i];if(!(o["done"]|false)&&time(nullptr)>=(int64_t)(o["at"]|0LL)){o["done"]=true;save();if(time(nullptr)-(int64_t)(o["at"]|0LL)>300)continue;active=i;alarmWasOn=manualOn;running=true;started=millis();break;}}}if(running){JsonObject o=a[active];uint32_t elapsed=millis()-started,duration=(uint32_t)(o["duration"]|300)*1000UL,interval=o["intervalMs"]|1000;int intensity=o["intensity"]|100,count=o["count"]|0;bool hold=o["hold"]|false;String mode=alarmWasOn?String("blink"):o["mode"].as<String>();if(alarmWasOn)intensity=100;if((!hold&&elapsed>=duration)||(mode=="blink"&&count>0&&elapsed/interval>=(uint32_t)count*2)){stop();}else if(mode=="fade"){light((int)((uint64_t)intensity*min(elapsed,duration)/duration));}else if(mode=="blink"){light((elapsed/interval)%2?0:intensity);}else light(intensity);}delay(2);}
+void loop(){if(otaReboot){if(millis()-otaRebootAt>=1500)ESP.restart();delay(2);return;}server.handleClient();if(otaReboot||otaWriting){delay(2);return;}if(wifiRestart){wifiRestart=false;connectWifi();}serviceDns();serviceNtp();if(WiFi.status()!=WL_CONNECTED&&millis()-retryAt>60000){retryAt=millis();if(cfg["ssid"].as<String>().length())WiFi.reconnect();}JsonArray a=cfg["alarms"].as<JsonArray>();if(!running&&validTime()){for(unsigned i=0;i<a.size();i++){JsonObject o=a[i];if(!(o["done"]|false)&&time(nullptr)>=(int64_t)(o["at"]|0LL)){o["done"]=true;save();if(time(nullptr)-(int64_t)(o["at"]|0LL)>300)continue;active=i;alarmWasOn=manualOn;running=true;started=millis();break;}}}if(running){JsonObject o=a[active];uint32_t elapsed=millis()-started,duration=(uint32_t)(o["duration"]|300)*1000UL,interval=o["intervalMs"]|1000;int intensity=o["intensity"]|100,count=o["count"]|0;bool hold=o["hold"]|false;String mode=alarmWasOn?String("blink"):o["mode"].as<String>();if(alarmWasOn)intensity=100;if((!hold&&elapsed>=duration)||(mode=="blink"&&count>0&&elapsed/interval>=(uint32_t)count*2)){stop();}else if(mode=="fade"){light((int)((uint64_t)intensity*min(elapsed,duration)/duration));}else if(mode=="blink"){light((elapsed/interval)%2?0:intensity);}else light(intensity);}delay(2);}
